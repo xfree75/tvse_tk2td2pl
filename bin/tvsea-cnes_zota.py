@@ -16,7 +16,7 @@ import glob
 import ntpath
 import subprocess
 
-from curl_cffi import requests 
+#from curl_cffi import requests 
 from urllib.parse import urlparse
 from bs4 import BeautifulSoup
 from datetime import datetime
@@ -226,6 +226,50 @@ def boartlisthtml2obj(htmlstring):
     return torrcontentlist
 
 def fetchPage(target_url, use_proxy=False):
+    # Burst 방지 딜레이 로직
+    if "page=1" in target_url or "page=" not in target_url:
+        try:
+            is_burst = globals().get('burst_process', False) if 'burst_process' not in locals() else burst_process
+            if not is_burst:
+                ransleep = (random.random() * 40) + 5
+                logger.info(f"sleep for first page: {ransleep:.2f} seconds")
+                time.sleep(ransleep)
+        except Exception as delay_err:
+            logger.warning(f"Delay logic warning: {delay_err}")
+
+    logger.debug(f"Current page URL: {target_url}")
+
+    headers = {
+        "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36",
+        "Accept": "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8",
+        "Accept-Language": "ko-KR,ko;q=0.9,en-US;q=0.8,en;q=0.7",
+    }
+
+    proxies = None
+    if use_proxy:
+        proxy_uri = f"http://{proxy_auth_username}:{proxy_auth_password}@{proxy_host}:{proxy_port}"
+        proxies = {
+            "http": proxy_uri,
+            "https": proxy_uri
+        }
+        logger.debug(f"Using proxy: {proxy_host}:{proxy_port}")
+
+    try:
+        # 표준 requests 모듈 사용
+        r = requests.get(target_url, headers=headers, proxies=proxies, timeout=30)
+        logger.debug(f"Status: {r.status_code}, Reason: {r.reason}")
+
+        if r.status_code == 200:
+            return r.text
+        else:
+            logger.error(f"Request failed with status: {r.status_code}")
+            return None
+
+    except Exception as e:
+        logger.error(f"Error requesting page {target_url}: {e}")
+        return None
+
+def fetchPageOrig(target_url, use_proxy=False):
     """
     curl_cffi를 사용하여 Cloudflare 등 방화벽을 우회하고 HTML을 가져옵니다.
     """
